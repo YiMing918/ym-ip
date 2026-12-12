@@ -1,0 +1,46 @@
+name: watchdog 探活保活
+# 全自动巡检（不依赖 AI/人工）：每 6 小时探活站点（如配 SITE_URL）+ 全部免费数据源，
+# 核心源挂 ≥2 个自动开 issue 留痕（同标题不重复开）；单源挂页面自动换路、只留日志。
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: watchdog-ym-ip
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: 探活站点（配了 SITE_URL 才探）
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          if [ -z "$SITE_URL" ]; then echo "未配置 SITE_URL，跳过站点探活（数据源探活照常）"; exit 0; fi
+          for i in 1 2 3; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$SITE_URL" || echo 000)
+            echo "try$i site http: $CODE"
+            [ "$CODE" = "200" ] && exit 0
+            sleep 20
+          done
+          exit 1
+      - name: 探活数据源
+        id: sources
+        run: node scripts/check-sources.mjs
+      - name: 失败自动开 issue 留痕
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="[watchdog] ym-ip 探活失败"
+          EXIST=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$TITLE in:title" --json number --jq 'length')
+          if [ "$EXIST" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "定时探活失败（站点或核心数据源 ≥2 个不可用）。运行记录：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID 。页面对单源失败会自动换路；恢复后关闭本 issue。"
+          else echo "已有 open issue，不重复开"; fi
