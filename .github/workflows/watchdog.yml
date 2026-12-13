@@ -1,5 +1,5 @@
 name: watchdog 探活保活
-# 全自动巡检（不依赖 AI/人工）：每 6 小时探活站点（如配 SITE_URL）+ 全部免费数据源，
+# 全自动巡检（不依赖 AI/人工）：每 6 小时探活站点（SITE_URL 存仓库 Secret，不进明文变量）+ 全部免费数据源，
 # 核心源挂 ≥2 个自动开 issue 留痕（同标题不重复开）；单源挂页面自动换路、只留日志。
 on:
   schedule:
@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
       - name: 探活站点（配了 SITE_URL 才探）
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ secrets.SITE_URL }}
         run: |
           if [ -z "$SITE_URL" ]; then echo "未配置 SITE_URL，跳过站点探活（数据源探活照常）"; exit 0; fi
           for i in 1 2 3; do
