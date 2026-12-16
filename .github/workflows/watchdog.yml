@@ -44,3 +44,10 @@ jobs:
           if [ "$EXIST" = "0" ]; then
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "定时探活失败（站点或核心数据源 ≥2 个不可用）。运行记录：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID 。页面对单源失败会自动换路；恢复后关闭本 issue。"
           else echo "已有 open issue，不重复开"; fi
+
+      - name: 恢复自动关 issue（本轮成功）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          num=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "[watchdog] ym-ip 探活失败 in:title" --json number --jq '.[0].number // empty' || true)
+          if [ -n "$num" ]; then gh issue close "$num" --repo "$GITHUB_REPOSITORY" --comment "本轮已恢复成功，自动关闭。运行记录：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; fi
