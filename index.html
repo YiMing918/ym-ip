@@ -268,7 +268,7 @@ ul.check{padding-left:20px;margin:6px 0}
   <a href="https://ping0.cc" target="_blank" rel="noopener">ping0.cc</a>、
   <a href="https://ipsuper.com" target="_blank" rel="noopener">ipsuper.com</a>、
   <a href="https://scamalytics.com/ip" target="_blank" rel="noopener">Scamalytics</a> 交叉复核。<br>
-  我的 IP 监测站 v1.7.0 · 纯静态页面，可部署在 Cloudflare Pages 并绑定自己的域名。
+  我的 IP 监测站 v1.7.1 · 纯静态页面，可部署在 Cloudflare Pages 并绑定自己的域名。
 </footer>
 </div>
 
@@ -276,12 +276,57 @@ ul.check{padding-left:20px;margin:6px 0}
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // 带真取消的超时：旧版用 Promise.race，超时后底层 fetch 还在跑、继续占
-// 浏览器连接数；改 AbortController，超时即真正断开
+// 浏览器连接数；改 AbortController，超时即真正断开。
+// v1.7.1：超时必须覆盖到 body 读完——fetch 只等响应头，旧版一拿到头就
+// clearTimeout，调用方随后读 json/text/arrayBuffer 时服务器若卡住 body
+// 不发，查询会无限挂起（测速按钮一直禁用）。现定时器留到 body 读完
+// （或读失败）才清；调用方不读 body（连通性探测/测速 ping/上传）时，
+// 定时器到点 abort 掉剩余 body 释放连接，不影响已拿到的结果。
+// opts._bodyIdle（仅测速下载用）：大文件按「多久没新数据」判卡死、
+// 有数据在流就续命，慢但没断的下载不被总时长误杀；其余小响应
+// （json/text）按总时长封顶，细水长流也挂不住。
 async function fetchT(url, ms=9000, opts={}){
+  const { _bodyIdle, ...fetchOpts } = opts;
   const ctl = new AbortController();
-  const timer = setTimeout(()=>ctl.abort(), ms);
-  try{ return await fetch(url, {...opts, signal: ctl.signal}); }
-  finally{ clearTimeout(timer); }
+  let timer = setTimeout(()=>ctl.abort(), ms);
+  const arm = ()=>{ clearTimeout(timer); timer = setTimeout(()=>ctl.abort(), ms); };
+  let r;
+  try{ r = await fetch(url, {...fetchOpts, signal: ctl.signal}); }
+  catch(e){ clearTimeout(timer); throw e; }
+  const wrap = name=>{
+    if(typeof r[name] !== 'function') return;
+    const orig = r[name].bind(r);
+    try{
+      r[name] = async (...args)=>{
+        try{
+          if(_bodyIdle && name === 'arrayBuffer' && r.body && typeof r.body.getReader === 'function'){
+            arm(); // body 阶段重新计 idle 窗口
+            const reader = r.body.getReader();
+            const len = Number(r.headers && r.headers.get && r.headers.get('content-length'));
+            let buf = (Number.isFinite(len) && len > 0) ? new Uint8Array(len) : null;
+            const chunks = []; let total = 0;
+            try{
+              for(;;){
+                const { done, value } = await reader.read();
+                if(done) break;
+                if(buf && total + value.byteLength <= buf.byteLength) buf.set(value, total);
+                else { if(buf){ chunks.push(buf.subarray(0, total)); buf = null; } chunks.push(value); }
+                total += value.byteLength;
+                arm(); // 有新数据到达就不算卡死
+              }
+            } finally { try{ reader.releaseLock(); }catch(e){} }
+            if(buf) return buf.slice(0, total).buffer; // slice 而非 subarray：后者的 .buffer 是整块预分配、字节数会虚报
+            const out = new Uint8Array(total); let off = 0;
+            for(const c of chunks){ out.set(c, off); off += c.byteLength; }
+            return out.buffer;
+          }
+          return await orig(...args);
+        } finally { clearTimeout(timer); }
+      };
+    }catch(e){ /* 个别环境 Response 方法不可写：退回原方法，定时器仍会在 ms 后 abort 未读完的 body，超时照样生效 */ }
+  };
+  ['json', 'text', 'arrayBuffer', 'blob', 'formData'].forEach(wrap);
+  return r;
 }
 async function getJson(url, ms){
   let lastErr;
@@ -337,13 +382,23 @@ async function siteGeo(domain){
 }
 // 限并发填充（5 个一批）：旧版 42 个域名全部并发，突发请求既挤占
 // 连接又容易触发上游限流，结果整列变「–」
+// v1.7.1 轮次守卫：fillSiteGeo 不被 runConn/runAI 等待（归属地慢慢填、
+// 不拖住体检结束），旧版快速重跑时上一轮没填完的 worker 还会继续往
+// 新表里写（元素是每轮现查的、写的是新表单元格），两轮结果可能交错
+// 覆盖。现每张表（prefix）记轮次，新一轮开始后旧轮 worker 立刻停手、
+// 已查回的结果也不再回填。行为不变：仍是渐进填充、不阻塞体检。
+const _geoSeq = {};
 async function fillSiteGeo(list, prefix){
+  const mySeq = _geoSeq[prefix] = (_geoSeq[prefix] || 0) + 1;
   const queue = [...list];
   const workers = Array.from({length: 5}, async ()=>{
     while(queue.length){
+      if(mySeq !== _geoSeq[prefix]) return;
       const item = queue.shift();
+      const geo = await siteGeo(item.domain);
+      if(mySeq !== _geoSeq[prefix]) return;
       const el = $(prefix + item.name);
-      if(el) el.textContent = await siteGeo(item.domain);
+      if(el) el.textContent = geo;
     }
   });
   await Promise.all(workers);
@@ -1191,7 +1246,7 @@ async function runSpeed(){
     for(const sz of sizes){
       // 每步带超时且验状态码：旧版无超时，请求挂住按钮就一直禁用；
       // 也不查 r.ok，429/错误页的字节会被当成下载量算进速率
-      const r = await fetchT('https://speed.cloudflare.com/__down?bytes=' + sz + '&r=' + Math.random().toString(36).slice(2), 30000, {cache:'no-store'});
+      const r = await fetchT('https://speed.cloudflare.com/__down?bytes=' + sz + '&r=' + Math.random().toString(36).slice(2), 30000, {cache:'no-store', _bodyIdle:true}); // _bodyIdle：30 秒没新数据才判卡死，慢下载不被总时长误杀
       if(!r.ok) throw new Error('HTTP ' + r.status);
       const b = await r.arrayBuffer(); bytes += b.byteLength;
       const secs = (performance.now()-t0)/1000;

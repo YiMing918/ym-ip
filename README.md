@@ -4,7 +4,7 @@
 为自己折腾优选 IP / 节点而写：综合了 One IP、IPSuper、ping0、IPCheck.ing、TcpTest、Whoer 六家站点的长处，收进一个**纯静态单文件**，零后端、零成本。
 基于 **Cloudflare Pages** 部署（或本地直接打开），全部运行在免费额度内，无需服务器、无需数据库。
 
-![版本](https://img.shields.io/badge/版本-v1.7.0-blue) ![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-F38020?logo=cloudflare&logoColor=white) ![数据源](https://img.shields.io/badge/数据源-公开免费接口-blue) ![JavaScript](https://img.shields.io/badge/JavaScript-单文件前端-F7DF1E?logo=javascript&logoColor=black) ![Free](https://img.shields.io/badge/费用-免费额度-3fb950)
+![版本](https://img.shields.io/badge/版本-v1.7.1-blue) ![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-F38020?logo=cloudflare&logoColor=white) ![数据源](https://img.shields.io/badge/数据源-公开免费接口-blue) ![JavaScript](https://img.shields.io/badge/JavaScript-单文件前端-F7DF1E?logo=javascript&logoColor=black) ![Free](https://img.shields.io/badge/费用-免费额度-3fb950)
 
 **直达**：[⬇️ 下载最新版](https://github.com/YiMing918/ym-ip/releases/latest)
 
@@ -548,6 +548,8 @@ A：不会。历史只写在你当前浏览器的 localStorage（浏览器本地
 ---
 
 ## 📜 版本历史
+
+- **v1.7.1（2026-12-17）**：审计修复两项，功能与口径不变。①**请求超时覆盖到响应体读完**：旧版超时只管到响应头、拿到头就撤定时器，服务器卡住响应体不发时查询会无限挂起（测速按钮一直禁用）；现超时留到 json/text/arrayBuffer 读完才清，测速下载按「30 秒无新数据」判卡死、慢但没断的下载不被误杀。②**站点归属地填充防旧轮覆盖新表**：连通性/AI 两表归属地是渐进填充、不阻塞体检结束，旧版快速重跑时上一轮没填完的结果还会写进新表；现加轮次守卫，新一轮开始后旧轮立刻停手。另核实：无 IPv6 出口时显示「无 IPv6 出口」是预期行为（api6.ipify.org 只有 IPv6 地址、没 IPv6 必然连不上），不是故障。
 
 - **文档升级（2026-11-14）**：README 按新手向全套规格重写——新增直达链接、功能一览、先选下载文件、新手先看这里（含「先分清两个地方」）、部署总览与方式对比、三种部署方式的手把手步骤、探活 / 保活 / 自动更新章节。功能与代码不变，仍为 v1.6.1
 - **v1.7.0（2026-12-12）**：借鉴 one-ip / iplookup 两项（只借思路、自研实现）。①**多源对照升级四源**：出口与查任意 IP 都并排显示 ipwho.is / ipapi.is / freeipapi / RDAP 注册局四源的国家/地区城市/ASN/组织/时区，分歧（几种说法）直接标注；四源均免费无绑卡、标清来源，RDAP 注明是分配记录（注册地≠定位）。②**全球多地 Ping**：查任意 IP 带 Globalping 5 个全球探针实测延迟（免费免密钥，明写探针延迟≠本地延迟）。③**泄露检查加深**：WebRTC 增加候选类型计数（host/srflx/prflx/relay）；DNS 解析器补归属/ASN；新增 EDNS Client Subnet 子网暴露检查（经 Google DoH 查 o-o.myaddr，判子网粒度粗细，页面明写口径、不冒充系统解析器实测）。信誉/风控分仍为本站多源估算，不是任何平台官方判定。全自动补齐：watchdog 每 6 小时探活站点+全部免费数据源（核心源挂 ≥2 自动开 issue 去重留痕，单源挂页面自动换路）、Dependabot 周查 Actions 版本；纯静态无服务端数据要更新，数据源全是现查现用、失效自动剔除换路。
