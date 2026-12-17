@@ -4,7 +4,7 @@
 为自己折腾优选 IP / 节点而写：综合了 One IP、IPSuper、ping0、IPCheck.ing、TcpTest、Whoer 六家站点的长处，收进一个**纯静态单文件**，零后端、零成本。
 基于 **Cloudflare Pages** 部署（或本地直接打开），全部运行在免费额度内，无需服务器、无需数据库。
 
-![版本](https://img.shields.io/badge/版本-v1.7.1-blue) ![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-F38020?logo=cloudflare&logoColor=white) ![数据源](https://img.shields.io/badge/数据源-公开免费接口-blue) ![JavaScript](https://img.shields.io/badge/JavaScript-单文件前端-F7DF1E?logo=javascript&logoColor=black) ![Free](https://img.shields.io/badge/费用-免费额度-3fb950)
+![版本](https://img.shields.io/badge/版本-v1.7.2-blue) ![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-F38020?logo=cloudflare&logoColor=white) ![数据源](https://img.shields.io/badge/数据源-公开免费接口-blue) ![JavaScript](https://img.shields.io/badge/JavaScript-单文件前端-F7DF1E?logo=javascript&logoColor=black) ![Free](https://img.shields.io/badge/费用-免费额度-3fb950)
 
 **直达**：[⬇️ 下载最新版](https://github.com/YiMing918/ym-ip/releases/latest)
 
@@ -548,6 +548,8 @@ A：不会。历史只写在你当前浏览器的 localStorage（浏览器本地
 ---
 
 ## 📜 版本历史
+
+- **v1.7.2（2026-12-17）**：同类问题全仓复查补修，功能与口径不变。①指纹扩展的时钟偏差请求是全站唯一无超时的裸请求，现统一走带超时的请求层（8 秒封顶），音频指纹渲染加 5 秒封顶。②快速重跑竞态补齐：WebSocket 检测、指纹扩展、域名解析查询加轮次守卫，旧轮结果不再覆盖新轮；站点归属地同域名并发去重，失败结果不再盖掉成功缓存；Globalping 过期轮次全程停手。③按钮兜底补齐：批量查询意外失败如实报失败（不再永远停在「查询中」）、一键体检恢复逻辑容错（不再可能卡死点不了）。
 
 - **v1.7.1（2026-12-17）**：审计修复两项，功能与口径不变。①**请求超时覆盖到响应体读完**：旧版超时只管到响应头、拿到头就撤定时器，服务器卡住响应体不发时查询会无限挂起（测速按钮一直禁用）；现超时留到 json/text/arrayBuffer 读完才清，测速下载按「30 秒无新数据」判卡死、慢但没断的下载不被误杀。②**站点归属地填充防旧轮覆盖新表**：连通性/AI 两表归属地是渐进填充、不阻塞体检结束，旧版快速重跑时上一轮没填完的结果还会写进新表；现加轮次守卫，新一轮开始后旧轮立刻停手。另核实：无 IPv6 出口时显示「无 IPv6 出口」是预期行为（api6.ipify.org 只有 IPv6 地址、没 IPv6 必然连不上），不是故障。
 
